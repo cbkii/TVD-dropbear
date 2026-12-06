@@ -121,7 +121,7 @@ ok 'non-root, unknown, wrong keys rejected; only publickey offered'
 
 # --- File transfer -------------------------------------------------------------
 head -c 1048576 /dev/urandom > "$work/blob"
-sftp "${SSHO[@]}" -i "$work/id" -b - root@127.0.0.1 >/dev/null <<EOF
+sftp "${SCPO[@]}" -i "$work/id" -b - root@127.0.0.1 >/dev/null <<EOF
 put $work/blob $T/blob
 get $T/blob $work/blob.back
 EOF

@@ -97,16 +97,35 @@ write_config() {
     printf 'ENABLED=%s\nBIND=%s\nPORT=%s\n' "$ENABLED" "$BIND" "$PORT" > "$tmp" &&
         chmod 600 "$tmp" && mv -f "$tmp" "$CONFIG" || { rm -f "$tmp"; return 1; }
 }
-# Kernel advisory lock on fd 9: released automatically when the controlling
-# shell exits or is killed, so a crashed operation never leaves a stale lock.
-# The daemon is spawned with fd 9 closed and never inherits the lock.
+# Exclusive control lock: an atomic mkdir holding "PID START_TIME" of the
+# holder. (toybox flock cannot be used: mksh opens exec'd fds close-on-exec.)
+# A lock whose recorded holder no longer runs is reclaimed; the stale
+# directory is moved aside atomically and discarded only if it still names
+# that dead holder, so a live lock is never removed.
 lock() {
-    exec 9>>"$LOCK" || { fail 'cannot open control lock'; return 1; }
-    i=0
-    until "$TOYBOX" flock -n 9 2>/dev/null; do
-        [ "$i" -lt "${1:-$LOCK_WAIT}" ] || { fail 'another tvddctl lifecycle operation is in progress'; return 1; }
+    lock_wait=${1:-$LOCK_WAIT}; i=0
+    [ ! -f "$LOCK" ] || rm -f "$LOCK"
+    while ! mkdir -m 700 "$LOCK" 2>/dev/null; do
+        holder=$(cat "$LOCK/holder" 2>/dev/null) || holder=
+        set -- $holder
+        if [ "$#" = 2 ] && ! { valid_pid "$1" && [ "$(start_id "$1")" = "$2" ]; }; then
+            stale=$STATE/stale-lock.$$
+            if mv "$LOCK" "$stale" 2>/dev/null; then
+                if [ "$(cat "$stale/holder" 2>/dev/null)" = "$holder" ]; then
+                    rm -rf "$stale"
+                else
+                    mv "$stale" "$LOCK" 2>/dev/null || rm -rf "$stale"
+                fi
+            fi
+            continue
+        fi
+        [ "$i" -lt "$lock_wait" ] || { fail 'another tvddctl lifecycle operation is in progress'; return 1; }
         i=$((i+1)); sleep 1
     done
+    printf '%s %s\n' "$$" "$(start_id "$$")" > "$LOCK/holder" || { rm -rf "$LOCK"; return 1; }
+    trap 'rm -rf "$LOCK"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 }
 # /proc stat comm can contain spaces and parentheses. Strip through final ")".
 start_id() {

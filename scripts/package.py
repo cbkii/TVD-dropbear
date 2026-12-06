@@ -81,7 +81,7 @@ def main():
     a = p.parse_args()
     items = {n:(MOD/n).read_bytes() for n in STATIC}
     for n in STATIC:
-        if b"" in items[n]: raise ValueError(f"{n}: CR line endings break Android shells")
+        if b"\r" in items[n]: raise ValueError(f"{n}: CR line endings break Android shells")
     for n in ("LICENSE","NOTICE","THIRD-PARTY-NOTICES.md"):
         items[n] = (ROOT/n).read_bytes()
     binaries = {}

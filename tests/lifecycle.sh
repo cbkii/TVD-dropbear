@@ -95,18 +95,13 @@ unset -f kill same_exe start_id owned socket_ready prepare
 . ./module/common/vddropbear.sh
 testvars
 
-# --- Controller lock: exclusive, and released when the holder dies ----------
-if command -v flock >/dev/null 2>&1; then
-    printf '#!/bin/sh\nexec "$@"\n' > "$TOYBOX"
-    ( lock && echo held > "$testdir/held" && exec sleep 30 ) &
-    holder=$!
-    i=0; while [ ! -e "$testdir/held" ] && [ "$i" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-    if ( lock 1 ) 2>/dev/null; then kill "$holder"; exit 1; fi
-    kill "$holder"; wait "$holder" 2>/dev/null || :
-    ( lock 2 ); ok 'lock exclusive; no stale lock after holder is killed'
-else
-    echo 'skip - flock unavailable on this host (covered on Android)'
-fi
+# --- Controller lock: exclusive; a dead holder's lock is reclaimed ---------
+lock
+if ( lock 1 ) 2>/dev/null; then exit 1; fi
+rm -rf "$LOCK"; trap 'rm -rf "$testdir"' EXIT
+mkdir "$LOCK"; printf '999999 1
+' > "$LOCK/holder"
+( lock 1 ); test ! -e "$LOCK"; ok 'lock exclusive; dead holder lock reclaimed'
 
 # --- Network readiness from /proc/net/fib_trie (A4 sample) -----------------
 address_assigned 127.0.0.1; address_assigned 0.0.0.0

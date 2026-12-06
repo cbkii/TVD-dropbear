@@ -27,13 +27,12 @@
 /* Server + keygen only; no SSH client is shipped. */
 #define DROPBEAR_CLIENT 0
 
-/* Public-key auth is the secure default. Password auth is provided by the
- * 0003 password-file patch (DROPBEAR_PASSWD_FILE + PBKDF2-HMAC-SHA256), which
- * replaces the system crypt()/shadow dependency that Android lacks. PAM stays
- * off (Android has no PAM). Password auth is OFF at runtime by default anyway
- * (PASSWORD_AUTH in the config), so a user opts in before any password is set. */
+/* TVD: key-only server; no password or PAM support. */
+/* MULTIUSER 0 aborts every session on Android ("requires a non-multiuser
+ * kernel"). Root-only login is enforced by patch 0004 (user root, uid 0). */
+#define DROPBEAR_SVR_MULTIUSER 1
 #define DROPBEAR_SVR_PUBKEY_AUTH   1
-#define DROPBEAR_SVR_PASSWORD_AUTH 1
+#define DROPBEAR_SVR_PASSWORD_AUTH 0
 #define DROPBEAR_SVR_PAM_AUTH      0
 
 /* authorized_keys options (from/command/…) are honoured. */
@@ -42,18 +41,26 @@
 /* A sane default PATH for the login shell on Android. The first entry is the
  * module's stable bin dir, where vddropbear.sh symlinks the bundled tools
  * (scp, rsync, sftp-server) for the running ABI, so scp/rsync work remotely. */
-#define DEFAULT_PATH "/data/adb/vddropbear/bin:/system/bin:/system/xbin:/data/adb/ksu/bin:/sbin"
+#define DEFAULT_PATH "/data/adb/tvddropbear/bin:/system/bin:/system/xbin:/data/adb/ksu/bin:/sbin"
 /* Root logins use DEFAULT_ROOT_PATH, not DEFAULT_PATH, and on this module every
- * login is root, so this is the one that actually applies. Without it the session
+ * accepted login is root, so this is the one that actually applies. Without it the session
  * keeps upstream's /usr/sbin:/usr/bin:... (nonexistent on Android) and scp/rsync
  * are not found. */
-#define DEFAULT_ROOT_PATH "/data/adb/vddropbear/bin:/system/bin:/system/xbin:/data/adb/ksu/bin:/sbin"
+#define DEFAULT_ROOT_PATH "/data/adb/tvddropbear/bin:/system/bin:/system/xbin:/data/adb/ksu/bin:/sbin"
 
 /* SFTP (and sftp-based scp) use an external sftp-server. bionic has no
  * /usr/libexec, so point it at the same stable symlink. */
 #define DROPBEAR_SFTPSERVER 1
-#define SFTPSERVER_PATH "/data/adb/vddropbear/bin/sftp-server"
+#define SFTPSERVER_PATH "/data/adb/tvddropbear/bin/sftp-server"
 
 /* openpty() is forced on at build time (build.sh / CI) because the
  * cross-compile configure cannot probe the Android target for it; bionic
  * provides openpty() from API 23. Without it, interactive PTY sessions fail. */
+
+/* TVD: Android has no /etc/shells and Android 9 bionic has no getusershell(),
+ * so the build forces Dropbear's compat getusershell() (ac_cv_func_getusershell=no
+ * in scripts/build.sh) and this list decides which account shells are valid.
+ * It holds only the shells bionic's getpwnam() reports for root: /system/bin/sh
+ * (Android 9-10, e.g. the A4) and /bin/sh (Android 11+). Upstream's default
+ * ("/bin/sh","/bin/csh") rejects root on Android 9: "has invalid shell". */
+#define COMPAT_USER_SHELLS "/system/bin/sh","/bin/sh"

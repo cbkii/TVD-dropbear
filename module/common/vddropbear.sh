@@ -13,6 +13,8 @@ PIDFILE=$STATE/listener.pid
 OWNER=$STATE/listener.identity
 LOCK=$STATE/control.lock
 BINLINK=$DATA/bin
+# User-owned interactive shell customisation; never replaced by module updates.
+SHELLDIR=$DATA/shell
 TOYBOX=/system/bin/toybox
 # Fixed Android sources; tests substitute fixtures after sourcing.
 PROC_TCP=/proc/net/tcp
@@ -244,6 +246,12 @@ prepare() {
         [ ! -e "$BINLINK/$tool" ] || [ -L "$BINLINK/$tool" ] || return 1
         ln -sfn "$BIN/$tool" "$BINLINK/$tool" || return 1
     done
+    private_dir "$SHELLDIR" && private_dir "$SHELLDIR/bin" || return 1
+    # Seed a default mksh ENV profile only if absent; existing files are kept.
+    if [ ! -e "$SHELLDIR/profile" ] && [ ! -L "$SHELLDIR/profile" ]; then
+        printf '%s
+'             '# TVD interactive SSH profile (mksh $ENV). Yours to edit; kept across updates.'             'case $- in *i*) ;; *) return 0;; esac'             '[ ! -r /system/etc/mkshrc ] || . /system/etc/mkshrc'             "PATH=\$PATH:$SHELLDIR/bin"             "HISTFILE=$SHELLDIR/history"             'HISTSIZE=1000' > "$SHELLDIR/profile" && chmod 600 "$SHELLDIR/profile" || return 1
+    fi
 }
 start_listener() {
     [ "$ENABLED" = 1 ] || { fail 'disabled; provision and enable first'; return 1; }
@@ -266,7 +274,8 @@ start_listener() {
     fi
     # Session environment: only fixed platform variables, no inherited secrets.
     # No password support is compiled in; forwarding is disabled.
-    set -- "PATH=$BINLINK:/system/bin:/system/xbin" "HOME=$DATA" "DROPBEAR_AUTHKEYS=$SHIM/authorized_keys"
+    # ENV: mksh sources it for interactive shells only (sh -c, sftp, rsync unaffected).
+    set -- "PATH=$BINLINK:/system/bin:/system/xbin" "HOME=$DATA" "DROPBEAR_AUTHKEYS=$SHIM/authorized_keys" "ENV=$SHELLDIR/profile"
     for name in $PLATFORM_ENV; do
         value=$(platform_value "$name")
         [ -z "$value" ] || set -- "$@" "$name=$value"

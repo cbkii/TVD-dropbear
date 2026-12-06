@@ -108,12 +108,13 @@ ok 'non-interactive exit status and interactive PTY session'
 for user in shell system nosuchuser; do
     if ssh "${SSHO[@]}" -i "$work/id" "$user@127.0.0.1" true 2>/dev/null; then die "user $user accepted"; fi
 done
-dev "logcat -d -s dropbear" | grep -q 'non-root account rejected' || die 'non-root rejection not logged'
-dev "logcat -d -s dropbear" | grep -q 'invalid shell' && die 'root shell rejected as invalid'
+dev "logcat -d -s dropbear" > "$work/logcat" || :
+grep -q 'non-root account rejected' "$work/logcat" || die 'non-root rejection not logged'
+if grep -q 'invalid shell' "$work/logcat"; then die 'root shell rejected as invalid'; fi
 if ssh "${SSHO[@]}" -i "$work/other" root@127.0.0.1 true 2>/dev/null; then die 'unknown key accepted'; fi
 if ssh "${SSHO[@]}" -i "$work/rsa" root@127.0.0.1 true 2>/dev/null; then die 'unlisted RSA key accepted'; fi
 methods=$(ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$work/known_hosts" \
-    -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -p "$FWD" -v root@127.0.0.1 true 2>&1 | grep 'Authentications that can continue' | sort -u)
+    -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive -p "$FWD" -v root@127.0.0.1 true 2>&1 | grep 'Authentications that can continue' | sort -u || :)
 [ -n "$methods" ] || die 'no auth negotiation seen'
 printf '%s\n' "$methods" | grep -q password && die "password offered: $methods"
 ok 'non-root, unknown, wrong keys rejected; only publickey offered'

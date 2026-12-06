@@ -35,6 +35,8 @@ ssh-keygen -q -t rsa -b 2048 -N '' -C rsa -f "$work/rsa"
 dev "rm -rf $T /data/adb/tvddropbear /dev/tvddropbear /data/misc_ce/0/vddropbear /data/adb/modules/vddropbear"
 dev "mkdir -p $T" && "${A[@]}" push module "$T/" >/dev/null
 dev "chmod 755 $T/module/tvddctl $T/module/bin/$ABI/*"
+# What customize.sh does on a Magisk install: seed the disabled default config.
+dev "mkdir -m 700 /data/adb/tvddropbear && cp $T/module/common/config.default /data/adb/tvddropbear/config && chmod 600 /data/adb/tvddropbear/config"
 dev "ls -l $T/module/bin/$ABI/tvddropbear" | grep -q '^-rwxr-xr-x' || die 'daemon not executable'
 
 # --- Migration from an upstream-style VD Dropbear store ---------------------

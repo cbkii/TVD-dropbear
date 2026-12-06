@@ -4,9 +4,13 @@ SKIPUNZIP=0
 [ "$BOOTMODE" = true ] || abort 'Install only through the running rooted Android system'
 [ "$API" -ge 28 ] || abort 'TVD Dropbear requires Android API 28+'
 case "$ARCH" in arm|arm64) ;; *) abort 'ARM Android required';; esac
-[ ! -d /data/adb/modules/vddropbear ] && [ ! -d /data/adb/modules_update/vddropbear ] ||
-    abort 'Remove upstream VD Dropbear explicitly before installing TVD Dropbear'
 . "$MODPATH/.vd/sha256-gate.sh"
+# Upstream VD Dropbear may remain installed for rollback, but only disabled and
+# stopped: never two SSH listeners. Its credentials are left untouched.
+. "$MODPATH/common/vddropbear.sh"
+if upstream_blocks; then
+    abort 'Disable upstream VD Dropbear (touch /data/adb/modules/vddropbear/disable) and stop its daemon first'
+fi
 ABI=$(getprop ro.product.cpu.abi)
 case "$ABI" in arm64-v8a|armeabi-v7a) ;; *) abort "Unsupported userspace ABI: $ABI";; esac
 for tool in tvddropbear dropbearkey sftp-server rsync; do

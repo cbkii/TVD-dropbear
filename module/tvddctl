@@ -6,24 +6,53 @@ case "${1:-}" in status|doctor|version|logs|fingerprint|boot) setup inspect || e
 load_config || { fail 'invalid config; use ADB to restore known-good config'; exit 1; }
 case "${1:-}" in
     status) status "${2:-}"; exit $?;;
-    doctor) status; printf 'sdk=%s ce=%s\n' "$(getprop ro.build.version.sdk)" "$(getprop sys.user.0.ce_available)"; id; getenforce; exit 0;;
+    doctor)
+        status
+        printf 'sdk=%s abi=%s selinux=%s boot_completed=%s\n' "$(getprop ro.build.version.sdk)" "$ABI" "$(getenforce)" "$(getprop sys.boot_completed)"
+        printf 'bind_assigned=%s port_listener=%s upstream_blocks=%s\n' \
+            "$(address_assigned "$BIND" && echo yes || echo no)" \
+            "$(port_busy && echo yes || echo no)" \
+            "$(upstream_blocks 2>/dev/null && echo yes || echo no)"
+        [ "$BIND" != 0.0.0.0 ] || echo 'note: BIND=0.0.0.0 listens on every IPv4 interface'
+        [ -c /dev/null ] && echo 'dev_null=char-device' || echo 'dev_null=BROKEN'
+        printf 'keys=%s\n' "$(grep -c '^ssh-ed25519 ' "$KEYS" 2>/dev/null || echo 0)"
+        id; exit 0;;
     version) cat "$MODDIR/module.prop"; exit $?;;
-    logs) [ ! -f "$STATE/last-result" ] || cat "$STATE/last-result"; exit 0;;
+    logs)
+        [ ! -f "$STATE/last-result" ] || cat "$STATE/last-result"
+        # The daemon logs via bionic syslog to logcat (bounded); no log file.
+        logcat -d -s dropbear 2>/dev/null | tail -n 40
+        exit 0;;
     fingerprint) private_file "$HOSTKEY" && "$BIN/dropbearkey" -y -f "$HOSTKEY"; exit $?;;
-    boot) [ "$ENABLED" = 1 ] || exit 0; setup || exit 1;;
+    boot)
+        [ "$ENABLED" = 1 ] || exit 0
+        setup || exit 1
+        # One bounded wait for the LAN address after boot; no resident watcher.
+        if ! wait_address "$BOOT_ADDRESS_WAIT"; then
+            record "boot: $BIND not assigned after ${BOOT_ADDRESS_WAIT}s; run tvddctl start" || :
+            exit 1
+        fi
+        lock 30 || exit 1;;
+    start)
+        wait_address "$START_ADDRESS_WAIT" || :
+        lock || exit 1;;
+    *) lock || exit 1;;
 esac
-lock || exit 1
 load_config || exit 1
 case "${1:-}" in
-    init)
-        [ "${2:-}" = --accept-de-storage ] || { fail 'explicit DE storage acceptance required'; exit 1; }
+    init|import-vd)
+        [ "${2:-}" = --accept-de-storage ] || { fail 'explicit DE storage acceptance required: --accept-de-storage'; exit 1; }
+        if [ "$1" = import-vd ]; then
+            ! upstream_running || { fail 'stop the upstream VD Dropbear daemon before importing'; exit 1; }
+            import_vd || exit 1
+        fi
         if [ ! -e "$HOSTKEY" ] && [ ! -L "$HOSTKEY" ]; then
-            "$BIN/dropbearkey" -t ed25519 -f "$HOSTKEY" || exit 1
+            "$BIN/dropbearkey" -t ed25519 -f "$HOSTKEY" >/dev/null || exit 1
             chmod 600 "$HOSTKEY" || exit 1
         fi
         private_file "$HOSTKEY" || exit 1
         if [ ! -e "$KEYS" ] && [ ! -L "$KEYS" ]; then : > "$KEYS" || exit 1; fi
-        private_file "$KEYS" || exit 1
+        chmod 600 "$KEYS" && private_file "$KEYS" || exit 1
         [ ! -e "$DATA/de-storage-accepted" ] && [ ! -L "$DATA/de-storage-accepted" ] || private_file "$DATA/de-storage-accepted" || exit 1
         : > "$DATA/de-storage-accepted";;
     keys)
@@ -32,17 +61,15 @@ case "${1:-}" in
             list) cat "$KEYS";;
             add|remove)
                 # Read one public Ed25519 key from stdin; canonicalise to type+blob.
-                IFS=' ' read -r type blob comment || exit 1
-                [ "$type" = ssh-ed25519 ] || exit 1
-                case "$blob" in ''|*[!A-Za-z0-9+/=]*) exit 1;; esac
-                [ "${#blob}" = 68 ] || { fail 'unexpected Ed25519 key encoding'; exit 1; }
+                IFS= read -r line || [ -n "$line" ] || exit 1
+                key=$(canon_key "$line") || { fail 'expected one plain ssh-ed25519 public key on stdin'; exit 1; }
                 tmp=$(mktemp "$DATA/keys.XXXXXX") || exit 1
                 if [ "$2" = add ]; then
                     cat "$KEYS" > "$tmp" &&
-                        { grep -Fqx "$type $blob" "$KEYS" || printf '%s %s\n' "$type" "$blob" >> "$tmp"; } ||
+                        { grep -Fqx "$key" "$KEYS" || printf '%s\n' "$key" >> "$tmp"; } ||
                         { rm -f "$tmp"; exit 1; }
                 else
-                    awk -v key="$type $blob" '$0!=key' "$KEYS" > "$tmp" || { rm -f "$tmp"; exit 1; }
+                    awk -v key="$key" '$0!=key' "$KEYS" > "$tmp" || { rm -f "$tmp"; exit 1; }
                 fi
                 chmod 600 "$tmp" && mv -f "$tmp" "$KEYS" || { rm -f "$tmp"; exit 1; };;
             *) exit 2;;
@@ -52,9 +79,10 @@ case "${1:-}" in
             show) cat "$CONFIG";;
             set)
                 # No bind/port changes while a listener may be active.
+                clear_stale
                 [ ! -e "$OWNER" ] && [ ! -e "$PIDFILE" ] || { fail 'stop listener over ADB before changing bind'; exit 1; }
                 case "${3:-}" in
-                    BIND) valid_bind "${4:-}" || exit 1; BIND=$4;;
+                    BIND) valid_bind "${4:-}" || { fail 'BIND must be 127.0.0.1, 0.0.0.0 or a private (RFC1918) IPv4 address'; exit 1; }; BIND=$4;;
                     PORT) valid_port "${4:-}" || exit 1; PORT=$4;;
                     *) exit 2;;
                 esac
@@ -69,5 +97,5 @@ case "${1:-}" in
     boot|start) start_listener;;
     stop) stop_listener;;
     restart) prepare && stop_listener && start_listener;;
-    *) printf '%s\n' 'usage: tvddctl status [--json]|doctor|version|logs|fingerprint|init --accept-de-storage|keys list/add/remove|config show/set BIND/PORT VALUE|enable|disable|trial|start|stop|restart' >&2; exit 2;;
+    *) printf '%s\n' 'usage: tvddctl status [--json]|doctor|version|logs|fingerprint|init --accept-de-storage|import-vd --accept-de-storage|keys list/add/remove|config show/set BIND/PORT VALUE|enable|disable|trial|start|stop|restart' >&2; exit 2;;
 esac

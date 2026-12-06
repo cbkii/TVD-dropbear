@@ -1,6 +1,6 @@
 id=tvddropbear
 name=TVD Dropbear
-version=v0.1.0-testing
-versionCode=100
+version=v0.2.0-testing.1
+versionCode=201
 author=VD171; cbkii
 description=Headless key-only SSH for rooted Android TV. Disabled until provisioned. Retains ADB.

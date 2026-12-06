@@ -18,7 +18,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends shellcheck
           shellcheck -S error -s sh module/*.sh module/common/*.sh module/tvddctl tests/*.sh
-          shellcheck -S error -s bash scripts/build.sh scripts/build-bundles.sh scripts/preflight.sh
+          shellcheck -S error -s bash scripts/build.sh scripts/build-bundles.sh scripts/preflight.sh tests/android_e2e.sh
           bash scripts/preflight.sh
   mcp:
     runs-on: ubuntu-24.04
@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - run: python -m unittest discover -s tests -p "test_*.py"
   native:
-    needs: [tests, mcp, windows-host]
+    needs: []
     strategy:
       fail-fast: false
       matrix:
@@ -67,3 +67,34 @@ jobs:
           name: TVD-${{ matrix.abi }}
           path: dist/
           if-no-files-found: error
+  android-api28:
+    # Real Android 9 userspace (bionic, mksh, toybox): the same patched sources
+    # built for x86_64. Not a substitute for physical A4 (ARM32) qualification.
+    needs: [tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool make patch perl curl openssh-client rsync
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973"
+      - env:
+          ABIS: x86_64
+        run: |
+          export NDK="$ANDROID_HOME/ndk/27.0.12077973"
+          bash scripts/build.sh
+          bash scripts/build-bundles.sh
+      - uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc
+        with:
+          api-level: 28
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: SERIAL=emulator-5554 ABI=x86_64 bash tests/android_e2e.sh

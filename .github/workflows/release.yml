@@ -1,4 +1,8 @@
 name: TVD manual release
+# testing: build from the dispatched ref and publish an immutable, versioned
+#          GitHub prerelease (version must carry -testing.N). Not qualified.
+# stable:  default branch only; promotes the exact physically qualified ZIP
+#          from a named testing prerelease. Never rebuilds.
 on:
   workflow_dispatch:
     inputs:
@@ -7,9 +11,14 @@ on:
         options: [testing, stable]
         default: testing
       abi:
+        description: 'Stable only: qualified ABI'
         type: choice
         options: [armeabi-v7a, arm64-v8a]
         default: armeabi-v7a
+      testing_tag:
+        description: 'Stable only: testing prerelease tag holding the qualified ZIP'
+        type: string
+        required: false
       approved_zip_sha256:
         description: 'Stable only: SHA256 of exact tested ZIP'
         type: string
@@ -25,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref_name == github.event.repository.default_branch && inputs.channel == 'testing'
+    if: inputs.channel == 'testing'
     strategy:
       matrix:
         abi: [armeabi-v7a, arm64-v8a]
@@ -70,22 +79,23 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          CHANNEL: ${{ inputs.channel }}
-          QUALIFIED: ${{ inputs.qualified }}
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           (cd dist && sha256sum -c *.sha256)
           VERSION=$(sed -n 's/^version=//p' module/module.prop)
-          # Only a draft named testing is mutable. Never overwrite a published release.
-          if gh release view testing --json isDraft > /tmp/tvd-release.json 2>/dev/null; then
-            test "$(jq -r .isDraft /tmp/tvd-release.json)" = true
-          else
-            gh release create testing --draft --prerelease --target "$SOURCE_SHA" --title "TVD testing" --notes "Unqualified engineering builds"
-          fi
-          gh release edit testing --draft --target "$SOURCE_SHA" --notes "Source: $SOURCE_SHA. Testing only; physical qualification pending."
-          gh release upload testing dist/* --clobber
-          gh release view testing --json isDraft,assets,targetCommitish
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-testing\.[0-9]+$ ]]
+          for z in dist/*.zip; do
+            test "$(unzip -p "$z" bin/PROVENANCE.json | jq -r .source_sha)" = "$SOURCE_SHA"
+          done
+          # Published testing releases are immutable: a new build needs a new version.
+          if gh release view "$VERSION" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then echo 'Tag already exists'; exit 1; else test "$?" = 2; fi
+          NOTES=docs/release-notes/$VERSION.md
+          test -f "$NOTES"
+          { cat "$NOTES"; printf '\n## Checksums (SHA-256)\n```\n'; cat dist/*.sha256; printf '```\nSource commit: %s\n' "$SOURCE_SHA"; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" --prerelease --target "$SOURCE_SHA" --title "TVD Dropbear $VERSION (testing)" --notes-file "$RUNNER_TEMP/notes.md" dist/*
+          gh release view "$VERSION" --json assets,isPrerelease,tagName,targetCommitish
   promote:
     if: github.ref_name == github.event.repository.default_branch && inputs.channel == 'stable' && inputs.qualified
     runs-on: ubuntu-24.04
@@ -101,23 +111,22 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ABI: ${{ inputs.abi }}
           APPROVED: ${{ inputs.approved_zip_sha256 }}
+          TESTING_TAG: ${{ inputs.testing_tag }}
         run: |
           set -euo pipefail
           VERSION=$(sed -n 's/^version=//p' module/module.prop)
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$APPROVED" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$TESTING_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-testing\.[0-9]+$ ]]
           case "$ABI" in armeabi-v7a|arm64-v8a) ;; *) exit 1;; esac
-          test "$(gh release view testing --json isDraft --jq .isDraft)" = true
-          ZIP="TVD-dropbear-$VERSION-$ABI.zip"
+          test "$(gh release view "$TESTING_TAG" --json isPrerelease --jq .isPrerelease)" = true
+          ZIP="TVD-dropbear-$TESTING_TAG-$ABI.zip"
           SRC="TVD-dropbear-rsync-source-$ABI.tar.gz"
           mkdir dist
-          gh release download testing --dir dist --pattern "$ZIP" --pattern "$ZIP.sha256" --pattern "$SRC" --pattern "$SRC.sha256"
+          gh release download "$TESTING_TAG" --dir dist --pattern "$ZIP" --pattern "$ZIP.sha256" --pattern "$SRC" --pattern "$SRC.sha256"
           (cd dist && sha256sum -c *.sha256)
           test "$(sha256sum "dist/$ZIP" | cut -d' ' -f1)" = "$APPROVED"
-          unzip -p "dist/$ZIP" bin/PROVENANCE.json > /tmp/tvd-provenance.json
-          test "$(jq -r .source_sha /tmp/tvd-provenance.json)" = "$GITHUB_SHA"
-          test "$(jq -r .abi /tmp/tvd-provenance.json)" = "$ABI"
           if gh release view "$VERSION" >/dev/null 2>&1; then echo 'Version already exists'; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then echo 'Tag already exists'; exit 1; else test "$?" = 2; fi
-          gh release create "$VERSION" --target "$GITHUB_SHA" --title "TVD Dropbear $VERSION ($ABI)" --notes "Owner-approved physical qualification; source $GITHUB_SHA; ZIP SHA256 $APPROVED" dist/*
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "TVD Dropbear $VERSION ($ABI)" --notes "Owner-approved physical qualification of $TESTING_TAG; promoted unchanged; ZIP SHA256 $APPROVED" dist/*
           gh release view "$VERSION" --json assets,isDraft,tagName

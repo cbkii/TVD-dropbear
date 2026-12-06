@@ -1,10 +1,26 @@
 --- a/src/svr-auth.c
 +++ b/src/svr-auth.c
-@@ -270,5 +270,11 @@
+@@ -269,6 +269,27 @@
+ 		return DROPBEAR_FAILURE;
  	}
  
 +	/* TVD: a shared administrative key store authorises only root. */
 +	if (strcmp(username, "root") != 0 || ses.authstate.pw_uid != 0) {
++		dropbear_log(LOG_WARNING, "TVD: non-root account rejected");
++		ses.authstate.checkusername_failed = 1;
++		return DROPBEAR_FAILURE;
++	}
++
++	/* TVD: Android ships no /etc/passwd or /etc/shells, and Android 9 bionic
++	 * has no getusershell(), so Dropbear's compat list (COMPAT_USER_SHELLS in
++	 * localoptions.h) is authoritative below. bionic reports root's shell as
++	 * /system/bin/sh (Android 9-10) or /bin/sh (Android 11+). Additionally require
++	 * that shell to be an absolute executable, so session exec cannot fail
++	 * after authentication. An empty shell is not mapped to /bin/sh here. */
++	if (ses.authstate.pw_shell[0] != '/'
++			|| access(ses.authstate.pw_shell, X_OK) != 0) {
++		dropbear_log(LOG_WARNING, "TVD: root shell '%s' is not executable",
++				ses.authstate.pw_shell);
 +		ses.authstate.checkusername_failed = 1;
 +		return DROPBEAR_FAILURE;
 +	}

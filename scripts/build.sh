@@ -36,8 +36,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${NDK:?set NDK to your Android NDK path}"
 : "${API:=24}"                          # minimum supported Android API (openpty needs >=23)
 VERSION="$(tr -d ' \n' < "$ROOT/UPSTREAM_VERSION")"
-ABIS="${ABIS:-arm64-v8a armeabi-v7a}"
+ABIS="${ABIS:-arm64-v8a armeabi-v7a}"   # x86_64: CI emulator test only, never packaged
 PROGRAMS="dropbear dropbearkey"
+
+# Reproducible build (adopted from upstream VD v1.15.2): fixed epoch, build-path
+# remapping and no random ELF build-id, so CI and local builds emit identical bytes.
+: "${SOURCE_DATE_EPOCH:=1735689600}"; export SOURCE_DATE_EPOCH   # 2025-01-01 UTC
+REPRO_FLAGS="-ffile-prefix-map=$ROOT=. -ffile-prefix-map=$NDK=/ndk -Wl,--build-id=none"
 
 WORK="$ROOT/build"
 SRC="$WORK/dropbear-$VERSION"
@@ -75,15 +80,25 @@ done
 for ABI in $ABIS; do
   TGT="$(triple "$ABI")"
   echo "==> building $ABI ($TGT, API $API, dynamic)"
-  export CC="$TOOLCHAIN/${TGT}${API}-clang"
+  export CC="$TOOLCHAIN/${TGT}${API}-clang $REPRO_FLAGS"
   export AR="$TOOLCHAIN/llvm-ar" RANLIB="$TOOLCHAIN/llvm-ranlib" STRIP="$TOOLCHAIN/llvm-strip"
   ( cd "$SRC"
     make clean >/dev/null 2>&1 || true
-    ./configure --host="$TGT" --disable-zlib --disable-syslog CC="$CC" >/dev/null
+    # TVD: bionic (Android 9) has no getusershell(); force Dropbear's compat
+    # implementation at every API so COMPAT_USER_SHELLS (localoptions.h) is the
+    # single, auditable valid-shell list. Syslog is enabled: bionic routes
+    # syslog() to logcat (bounded ring buffer, tag "dropbear"), so no log file.
+    ./configure --host="$TGT" --disable-zlib CC="$CC" ac_cv_func_getusershell=no >/dev/null
+    if grep -q '^#define HAVE_GETUSERSHELL' config.h; then
+      echo "HAVE_GETUSERSHELL must be undefined for Android" >&2; exit 1
+    fi
     # DYNAMIC build (links /system/bin/linker64 + bionic): static-PIE binaries
     # SIGSEGV on-device (verified on a real arm64 Android 16). See docs/BUILDING.md.
     make -j"$(nproc)" PROGRAMS="$PROGRAMS" >/dev/null
     "$STRIP" dropbear dropbearkey
+    # The Android root shell list must be compiled in; upstream's default is not.
+    grep -aq '/system/bin/sh' dropbear || { echo "Android shell list missing from dropbear" >&2; exit 1; }
+    if grep -aq '/bin/csh' dropbear; then echo "upstream default shell list leaked into dropbear" >&2; exit 1; fi
   )
   OUT="$ROOT/module/bin/$ABI"; mkdir -p "$OUT"
   cp "$SRC/dropbear"    "$OUT/tvddropbear"

@@ -15,3 +15,22 @@ class PackageTest(unittest.TestCase):
         # Runtime extraction omits META-INF; verify packer retains this contract.
         source=pathlib.Path(m.__file__).read_text()
         self.assertIn('if not n.startswith("META-INF/")',source)
+
+    def test_entrypoints_executable_after_install(self):
+        root=pathlib.Path(m.__file__).resolve().parents[1]
+        customize=(root/"module/customize.sh").read_text()
+        for n in ("tvddctl","service.sh","action.sh","uninstall.sh"):
+            self.assertIn(n,m.EXECUTABLE); self.assertIn(n,m.STATIC)
+            self.assertIn(f'set_perm "$MODPATH/{n}" 0 0 0755',customize)
+        self.assertIn('set_perm_recursive "$MODPATH/bin" 0 0 0755 0755',customize)
+        for n in ("service.sh","action.sh","uninstall.sh"):
+            self.assertIn('/system/bin/sh "$MODDIR/tvddctl"',(root/"module"/n).read_text())
+
+    def test_runtime_elf_gate(self):
+        self.assertEqual(m.INTERP["armeabi-v7a"],b"/system/bin/linker")
+        self.assertEqual(m.MAX_API,28)
+        self.assertLessEqual(m.ALLOWED_NEEDED,{"libc.so","libdl.so","libm.so"})
+
+    def test_testing_version_scheme(self):
+        prop=(pathlib.Path(m.__file__).resolve().parents[1]/"module/module.prop").read_text()
+        self.assertRegex(prop,r"(?m)^version=v[0-9]+\.[0-9]+\.[0-9]+(-testing\.[0-9]+)?$")

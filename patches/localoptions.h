@@ -54,3 +54,11 @@
 /* openpty() is forced on at build time (build.sh / CI) because the
  * cross-compile configure cannot probe the Android target for it; bionic
  * provides openpty() from API 23. Without it, interactive PTY sessions fail. */
+
+/* TVD: Android has no /etc/shells and Android 9 bionic has no getusershell(),
+ * so the build forces Dropbear's compat getusershell() (ac_cv_func_getusershell=no
+ * in scripts/build.sh) and this list decides which account shells are valid.
+ * It holds only the shells bionic's getpwnam() reports for root: /system/bin/sh
+ * (Android 9-10, e.g. the A4) and /bin/sh (Android 11+). Upstream's default
+ * ("/bin/sh","/bin/csh") rejects root on Android 9: "has invalid shell". */
+#define COMPAT_USER_SHELLS "/system/bin/sh","/bin/sh"

@@ -1,0 +1,92 @@
+Id 1002:
+  +-- 0.0.0.0/0 2 0 2
+     |-- 0.0.0.0
+        /0 universe UNICAST
+     |-- 192.168.1.0
+        /24 link UNICAST
+Id 1010:
+  +-- 0.0.0.0/0 4 2 11
+     +-- 0.0.0.0/4 2 0 2
+        |-- 0.0.0.0
+           /1 link UNICAST
+        +-- 10.2.0.0/30 2 0 2
+           |-- 10.2.0.1
+              /32 link UNICAST
+           |-- 10.2.0.2
+              /32 link UNICAST
+     |-- 128.0.0.0
+        /2 link UNICAST
+     +-- 192.0.0.0/4 3 1 4
+        +-- 192.0.0.0/7 3 1 4
+           |-- 192.0.0.0
+              /9 link UNICAST
+           +-- 192.128.0.0/10 3 1 4
+              |-- 192.128.0.0
+                 /11 link UNICAST
+              |-- 192.160.0.0
+                 /13 link UNICAST
+              +-- 192.168.0.0/13 3 1 4
+                 +-- 192.168.0.0/16 3 1 4
+                    +-- 192.168.0.0/19 3 1 4
+                       +-- 192.168.0.0/22 2 0 2
+                          |-- 192.168.0.0
+                             /24 link UNICAST
+                          |-- 192.168.2.0
+                             /23 link UNICAST
+                       |-- 192.168.4.0
+                          /22 link UNICAST
+                       |-- 192.168.8.0
+                          /21 link UNICAST
+                       |-- 192.168.16.0
+                          /20 link UNICAST
+                    |-- 192.168.32.0
+                       /19 link UNICAST
+                    |-- 192.168.64.0
+                       /18 link UNICAST
+                    |-- 192.168.128.0
+                       /17 link UNICAST
+                 |-- 192.169.0.0
+                    /16 link UNICAST
+                 |-- 192.170.0.0
+                    /15 link UNICAST
+                 |-- 192.172.0.0
+                    /14 link UNICAST
+              |-- 192.176.0.0
+                 /12 link UNICAST
+           |-- 192.192.0.0
+              /10 link UNICAST
+           |-- 193.0.0.0
+              /8 link UNICAST
+        |-- 194.0.0.0
+           /7 link UNICAST
+        |-- 196.0.0.0
+           /6 link UNICAST
+        |-- 200.0.0.0
+           /5 link UNICAST
+     |-- 208.0.0.0
+        /4 link UNICAST
+     |-- 224.0.0.0
+        /3 link UNICAST
+Main:
+  |-- 192.168.1.0
+     /24 link UNICAST
+Local:
+  +-- 0.0.0.0/0 3 0 5
+     |-- 10.2.0.2
+        /32 host LOCAL
+     +-- 127.0.0.0/8 2 0 2
+        +-- 127.0.0.0/31 1 0 0
+           |-- 127.0.0.0
+              /32 link BROADCAST
+              /8 host LOCAL
+           |-- 127.0.0.1
+              /32 host LOCAL
+        |-- 127.255.255.255
+           /32 link BROADCAST
+     +-- 192.168.1.0/24 2 0 1
+        |-- 192.168.1.0
+           /32 link BROADCAST
+        |-- 192.168.1.99
+           /32 host LOCAL
+        |-- 192.168.1.255
+           /32 link BROADCAST

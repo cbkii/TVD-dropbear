@@ -28,7 +28,9 @@
 #define DROPBEAR_CLIENT 0
 
 /* TVD: key-only server; no password or PAM support. */
-#define DROPBEAR_SVR_MULTIUSER 0
+/* MULTIUSER 0 aborts every session on Android ("requires a non-multiuser
+ * kernel"). Root-only login is enforced by patch 0004 (user root, uid 0). */
+#define DROPBEAR_SVR_MULTIUSER 1
 #define DROPBEAR_SVR_PUBKEY_AUTH   1
 #define DROPBEAR_SVR_PASSWORD_AUTH 0
 #define DROPBEAR_SVR_PAM_AUTH      0

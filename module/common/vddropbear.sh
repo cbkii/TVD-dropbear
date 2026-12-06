@@ -151,7 +151,7 @@ socket_ready() {
         link=$(readlink "$fd" 2>/dev/null) || continue
         case "$link" in socket:\[*\]) inode=${link#socket:\[}; inode=${inode%\]};; *) continue;; esac
         awk -v addr="$address:$hexport" -v inode="$inode" \
-          '$2==addr && $4=="0A" && $10==inode {found=1} END {exit !found}' "$PROC_TCP" && return 0
+          '$2==addr && $4=="0A" && $10==inode {found=1} END {if (found) exit 0; exit 1}' "$PROC_TCP" && return 0
     done
     return 1
 }
@@ -160,7 +160,7 @@ port_busy() {
     hexport=$(printf '%04X' "$PORT")
     for table in "$PROC_TCP" "$PROC_TCP6"; do
         [ -r "$table" ] || continue
-        awk -v port="$hexport" '$4=="0A" {n=split($2,a,":"); if (a[n]==port) found=1} END {exit !found}' "$table" && return 0
+        awk -v port="$hexport" '$4=="0A" {n=split($2,a,":"); if (a[n]==port) found=1} END {if (found) exit 0; exit 1}' "$table" && return 0
     done
     return 1
 }
@@ -173,7 +173,7 @@ address_assigned() {
       $1=="|--" && $2==a {cand=1; next}
       $1=="|--" || $1=="+--" {cand=0}
       cand && /\/32 host LOCAL/ {found=1}
-      END {exit !found}' "$FIB_TRIE"
+      END {if (found) exit 0; exit 1}' "$FIB_TRIE"
 }
 # Bounded wait for the bind address; a one-shot boot step, not a watcher.
 wait_address() {

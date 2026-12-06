@@ -1,0 +1,18 @@
+# TVD interactive SSH profile (mksh $ENV): sourced by interactive SSH shells only.
+# Yours to edit; module updates never replace it. Delete it to get this default back.
+case $- in *i*) ;; *) return 0;; esac
+[ ! -r /system/etc/mkshrc ] || . /system/etc/mkshrc
+PATH=$PATH:/data/adb/tvddropbear/shell/bin
+HISTFILE=/data/adb/tvddropbear/shell/history
+HISTSIZE=1000
+# Android's mksh is built without persistent history: load it now, save on exit.
+if [ -n "$HISTFILE" ] && [ -r "$HISTFILE" ]; then
+    while IFS= read -r _h; do print -s -- "$_h"; done < "$HISTFILE"
+    unset _h
+fi
+_tvd_hist_save() {
+    [ -n "$HISTFILE" ] || return 0
+    ( umask 077; fc -ln 1 2>/dev/null | sed 's/^[[:space:]]*//' | tail -n "${HISTSIZE:-1000}" > "$HISTFILE.$$" &&
+        mv -f "$HISTFILE.$$" "$HISTFILE" ) 2>/dev/null
+}
+trap _tvd_hist_save EXIT HUP

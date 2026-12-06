@@ -5,7 +5,7 @@ import argparse, hashlib, json, pathlib, subprocess, zipfile, re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MOD = ROOT / "module"
 STATIC = ("module.prop", "customize.sh", "service.sh", "action.sh", "uninstall.sh",
-          "tvddctl", "common/config.default", "common/vddropbear.sh",
+          "tvddctl", "common/config.default", "common/profile.default", "common/vddropbear.sh",
           ".vd/sha256-gate.sh", "META-INF/com/google/android/update-binary",
           "META-INF/com/google/android/updater-script",
           "licenses/dropbear-LICENSE", "licenses/libtomcrypt-LICENSE",

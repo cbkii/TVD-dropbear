@@ -247,10 +247,9 @@ prepare() {
         ln -sfn "$BIN/$tool" "$BINLINK/$tool" || return 1
     done
     private_dir "$SHELLDIR" && private_dir "$SHELLDIR/bin" || return 1
-    # Seed a default mksh ENV profile only if absent; existing files are kept.
+    # Seed the default mksh ENV profile only if absent; existing files are kept.
     if [ ! -e "$SHELLDIR/profile" ] && [ ! -L "$SHELLDIR/profile" ]; then
-        printf '%s
-'             '# TVD interactive SSH profile (mksh $ENV). Yours to edit; kept across updates.'             'case $- in *i*) ;; *) return 0;; esac'             '[ ! -r /system/etc/mkshrc ] || . /system/etc/mkshrc'             "PATH=\$PATH:$SHELLDIR/bin"             "HISTFILE=$SHELLDIR/history"             'HISTSIZE=1000' > "$SHELLDIR/profile" && chmod 600 "$SHELLDIR/profile" || return 1
+        cat "$MODDIR/common/profile.default" > "$SHELLDIR/profile" && chmod 600 "$SHELLDIR/profile" || return 1
     fi
 }
 start_listener() {

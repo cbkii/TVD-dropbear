@@ -7,6 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
+  companions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends busybox shellcheck
+          bash scripts/check-a4.sh
+      - uses: actions/upload-artifact@6f51ac03b9356f520e9adb1b1b7802705f340c2b
+        with:
+          name: release-companions
+          path: dist/a4_*
+          if-no-files-found: error
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

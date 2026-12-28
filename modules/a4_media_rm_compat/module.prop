@@ -1,0 +1,6 @@
+id=a4_media_rm_compat
+name=A4 Media Reliability + RAM Guard
+version=1.6.1-a4.1
+versionCode=162
+author=cbkii
+description=A4 API 28 only. Media SELinux exceptions (mt_mtk_rm permissive) and monitoring with guarded, opt-in ZRAM changes. Testing build.

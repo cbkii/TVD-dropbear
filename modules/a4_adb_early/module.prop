@@ -1,0 +1,6 @@
+id=a4_adb_early
+name=A4 Always-On ADB + Playback
+version=1.2.1-a4.1
+versionCode=121
+author=cbkii
+description=A4 API 28 only. Maintains authenticated ADB on TCP 5555. Optional foreground player and companion policy. Trusted networks only. Testing build.

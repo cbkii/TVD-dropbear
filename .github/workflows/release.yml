@@ -1,4 +1,4 @@
-name: TVD manual release
+name: A4 Magisk modules manual release
 # testing: build from the dispatched ref and publish an immutable, versioned
 #          GitHub prerelease (version must carry -testing.N). Not qualified.
 # stable:  default branch only; promotes the exact physically qualified ZIP
@@ -23,8 +23,16 @@ on:
         description: 'Stable only: SHA256 of exact tested ZIP'
         type: string
         required: false
+      approved_adb_sha256:
+        description: 'Stable only, optional. Include the qualified ADB + Playback ZIP by SHA256'
+        type: string
+        required: false
+      approved_ram_sha256:
+        description: 'Stable only, optional. Include the qualified RAM Guard ZIP by SHA256'
+        type: string
+        required: false
       qualified:
-        description: 'Stable only: exact artifact and physical acceptance reviewed'
+        description: 'Stable only: physical acceptance reviewed for every supplied digest'
         type: boolean
         default: false
 permissions:
@@ -33,6 +41,23 @@ concurrency:
   group: tvd-release
   cancel-in-progress: false
 jobs:
+  companions:
+    if: inputs.channel == 'testing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends busybox shellcheck
+          bash scripts/check-a4.sh
+      - uses: actions/upload-artifact@6f51ac03b9356f520e9adb1b1b7802705f340c2b
+        with:
+          name: release-companions
+          path: dist/a4_*
+          if-no-files-found: error
   build:
     if: inputs.channel == 'testing'
     strategy:
@@ -62,7 +87,7 @@ jobs:
           path: dist/
           if-no-files-found: error
   publish:
-    needs: build
+    needs: [build, companions]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -82,11 +107,21 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          python3 scripts/package_a4.py --verify
           (cd dist && sha256sum -c *.sha256)
           VERSION=$(sed -n 's/^version=//p' module/module.prop)
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-testing\.[0-9]+$ ]]
+          for abi in armeabi-v7a arm64-v8a; do
+            test -f "dist/TVD-dropbear-$VERSION-$abi.zip"
+            test -f "dist/TVD-dropbear-rsync-source-$abi.tar.gz"
+          done
           for z in dist/*.zip; do
-            test "$(unzip -p "$z" bin/PROVENANCE.json | jq -r .source_sha)" = "$SOURCE_SHA"
+            case "$z" in
+              dist/TVD-dropbear-*) meta=bin/PROVENANCE.json ;;
+              dist/a4_*) meta=PROVENANCE.json ;;
+              *) exit 1 ;;
+            esac
+            test "$(unzip -p "$z" "$meta" | jq -r .source_sha)" = "$SOURCE_SHA"
           done
           # Published testing releases are immutable: a new build needs a new version.
           if gh release view "$VERSION" >/dev/null 2>&1; then echo 'Release already exists'; exit 1; fi
@@ -94,7 +129,7 @@ jobs:
           NOTES=docs/release-notes/$VERSION.md
           test -f "$NOTES"
           { cat "$NOTES"; printf '\n## Checksums (SHA-256)\n```\n'; cat dist/*.sha256; printf '```\nSource commit: %s\n' "$SOURCE_SHA"; } > "$RUNNER_TEMP/notes.md"
-          gh release create "$VERSION" --prerelease --target "$SOURCE_SHA" --title "TVD Dropbear $VERSION (testing)" --notes-file "$RUNNER_TEMP/notes.md" dist/*
+          gh release create "$VERSION" --prerelease --target "$SOURCE_SHA" --title "A4 Magisk modules $VERSION (testing)" --notes-file "$RUNNER_TEMP/notes.md" dist/*
           gh release view "$VERSION" --json assets,isPrerelease,tagName,targetCommitish
   promote:
     if: github.ref_name == github.event.repository.default_branch && inputs.channel == 'stable' && inputs.qualified
@@ -111,6 +146,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ABI: ${{ inputs.abi }}
           APPROVED: ${{ inputs.approved_zip_sha256 }}
+          APPROVED_ADB: ${{ inputs.approved_adb_sha256 }}
+          APPROVED_RAM: ${{ inputs.approved_ram_sha256 }}
           TESTING_TAG: ${{ inputs.testing_tag }}
         run: |
           set -euo pipefail
@@ -126,7 +163,14 @@ jobs:
           gh release download "$TESTING_TAG" --dir dist --pattern "$ZIP" --pattern "$ZIP.sha256" --pattern "$SRC" --pattern "$SRC.sha256"
           (cd dist && sha256sum -c *.sha256)
           test "$(sha256sum "dist/$ZIP" | cut -d' ' -f1)" = "$APPROVED"
+          bash scripts/promote-a4.sh
           if gh release view "$VERSION" >/dev/null 2>&1; then echo 'Version already exists'; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then echo 'Tag already exists'; exit 1; else test "$?" = 2; fi
-          gh release create "$VERSION" --target "$GITHUB_SHA" --title "TVD Dropbear $VERSION ($ABI)" --notes "Owner-approved physical qualification of $TESTING_TAG; promoted unchanged; ZIP SHA256 $APPROVED" dist/*
+          { echo "Physically qualified assets from $TESTING_TAG, promoted unchanged."
+            echo 'Each ZIP is a separate module. Install only the modules you need.'
+            echo '```'
+            cat dist/*.sha256
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "A4 Magisk modules $VERSION ($ABI)" --notes-file "$RUNNER_TEMP/notes.md" dist/*
           gh release view "$VERSION" --json assets,isDraft,tagName

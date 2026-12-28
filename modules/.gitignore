@@ -1,0 +1,6 @@
+**/dongle.serial
+**/playback.off
+**/config.conf
+**/*.log
+**/*.state
+**/*.zip

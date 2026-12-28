@@ -1,10 +1,21 @@
-# TVD Dropbear
+# A4 Magisk modules
 
-Headless, key-only SSH engineering transport for rooted Android TV. Fork of [VD Dropbear](https://github.com/VD171/VD-dropbear) by VD171, Apache-2.0. Primary target Toshiba/Hisense A4, Android 9/API 28, ARM userspace. **Testing only; physical qualification pending.**
+Three independently installable modules for the Toshiba / Hisense HiSmartTV A4, Android TV 9 (API 28). This repository retains the TVD Dropbear name and its existing module ID. Each ZIP has its own purpose, permissions and rollback procedure.
 
-Retains authenticated ADB. One native listener when enabled; no updater, WebUI, password authentication, watchdog or default LAN exposure. SFTP (including modern SCP) and rsync are on demand. Root-only login: every enrolled key is full administrative access, not a sandbox. No private keys on TV. Do not expose to the public Internet.
+| Module | Choose this for | Important before installation |
+| --- | --- | --- |
+| [TVD Dropbear](docs/TVD-ENGINEERING.md) | Key-only SSH, SFTP and rsync | Select one ABI. Disabled until provisioned. Each authorized key grants root access. |
+| [A4 Always-On ADB + Playback](modules/a4_adb_early/README.md) | Authenticated ADB recovery and local playback priority management | Maintains TCP 5555, can re-enable debugging and stop an idle competing player. Use an isolated, trusted network. |
+| [A4 Media Reliability + RAM Guard](modules/a4_media_rm_compat/README.md) | MStar media compatibility, monitoring and guarded ZRAM experiments | Makes the vendor `mt_mtk_rm` domain permissive. Review [all policy changes](modules/a4_media_rm_compat/sepolicy.rule). |
 
-Read [engineering and deployment guide](docs/TVD-ENGINEERING.md) before use. Build/testing artefacts from Actions; stable releases require actual device acceptance. Upstream documentation retained as historical reference, not instructions for this fork. [Licence](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md).
+## Choosing an asset
 
-## Agent toolkit
-See [host engineering toolkit](docs/TVD-HOST-TOOLS.md) for bounded diagnostic profiles, evidence and capability records, snapshots, selective firmware mirroring, UI observation, physical-test definitions and optional local MCP. Device-side generated data is restricted to /sdcard/TVD-Engineering/. No additional resident TV process.
+Use a [release](https://github.com/cbkii/TVD-dropbear/releases) that actually lists the desired module. Older releases contain Dropbear only. Use the individual ZIP and its matching SHA-256 sidecar. GitHub's repository source archive cannot be installed as a module. The two companion modules contain shell scripts and are each built once. Dropbear has separate native builds for `armeabi-v7a` and `arm64-v8a`. The primary A4 uses the former.
+
+Testing builds need physical qualification. Keep an independent recovery route. Install one module at a time with the Magisk app, reboot when safe, and check that module before enabling another. No module requires a second ZIP. The playback policy can read RAM Guard's health summary if present.
+
+## Development
+
+Start with the [A4 developer and release guide](docs/A4-MODULES.md). It covers source layout, local tests, packaging, physical checks, redaction and versioning. See the [host toolkit](docs/TVD-HOST-TOOLS.md) for bounded Dropbear diagnostics. No live key, enrolment record or device log belongs in Git.
+
+Dropbear is a fork of [VD Dropbear](https://github.com/VD171/VD-dropbear) by VD171. The upstream translations and historical documents describe that project. Use the A4 instructions above for this fork. See [licence](LICENSE), [notice](NOTICE) and [third-party notices](THIRD-PARTY-NOTICES.md).
